@@ -156,13 +156,17 @@ SYSTEM = (
 def ask_claude(prompt, max_tokens=8000):
     if not enabled():
         raise RuntimeError("Kein ANTHROPIC_API_KEY gesetzt.")
-    r = httpx.post(
-        "https://api.anthropic.com/v1/messages",
-        headers={"x-api-key": API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": MODEL, "max_tokens": max_tokens, "system": SYSTEM,
-              "messages": [{"role": "user", "content": prompt}]},
-        timeout=300,
-    )
+    def _post(body):
+        return httpx.post("https://api.anthropic.com/v1/messages",
+                          headers={"x-api-key": API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                          json=body, timeout=300)
+    body = {"model": MODEL, "max_tokens": max_tokens, "system": SYSTEM,
+            "messages": [{"role": "user", "content": prompt}], "thinking": {"type": "disabled"}}
+    r = _post(body)
+    if r.status_code == 400 and "thinking" in r.text:  # Modell ohne Abschalt-Option: mehr Platz statt Abschalten
+        body.pop("thinking")
+        body["max_tokens"] = max(max_tokens, 16000)
+        r = _post(body)
     if r.status_code >= 400:
         raise RuntimeError(f"Claude-API {r.status_code}: {r.text[:300]}")
     data = r.json()
