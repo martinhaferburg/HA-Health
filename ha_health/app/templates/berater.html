@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block content %}
+<h1>Gesundheitsberater</h1>
+<p class="small muted">Erzähl einfach, was beim Arzt war, wie es dir geht, welche Termine anstehen oder was du wissen willst.
+Claude ordnet es ein und trägt es direkt in Termine, Tagebuch und Aufgaben ein. Diagnosen, Medikamente und Laborwerte landen zur Kontrolle unter Labor → „Bitte prüfen“.</p>
+
+<div class="chat">
+{% for m in chat %}
+  <div class="msg {{ m.role }}">
+    {% if m.role == 'user' %}{{ m.content }}{% else %}{{ m.content|md|safe }}{% endif %}
+    {% if m.actions_list %}<div class="acts">{% for a in m.actions_list %}
+      <div>✅ {% if a.link %}<a href="{{ a.link }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}
+        {% if a.ics %} · <a href="{{ a.ics }}?k={{ ics_k }}">📅 in Kalender</a>{% endif %}</div>{% endfor %}</div>{% endif %}
+  </div>
+{% else %}
+  <div class="msg assistant">Hallo! Tippe auf 🎙 und erzähl los – z. B. „War heute beim Hausarzt, Blutdruck 130/85, Kontrolle in drei Monaten.“</div>
+{% endfor %}
+<div id="ende"></div>
+</div>
+
+<form method="post" action="/berater" id="f" class="card" style="margin-top:12px">
+  <textarea name="message" id="msg" placeholder="Nachricht oder diktieren …" style="min-height:110px"></textarea>
+  <div class="actions" style="align-items:center">
+    <button type="button" id="mic" class="mic">🎙</button>
+    <button id="send">Senden</button>
+    <span id="hint" class="small muted"></span>
+  </div>
+</form>
+{% if chat %}<form method="post" action="/berater/leeren" onsubmit="return confirm('Gesprächsverlauf löschen? Die Einträge in der Akte bleiben.')" class="actions"><button class="ghost sm">Verlauf leeren</button></form>{% endif %}
+
+<style>
+.chat{display:flex;flex-direction:column;gap:10px}
+.msg{padding:10px 14px;border-radius:14px;max-width:92%;line-height:1.45;white-space:normal}
+.msg.user{align-self:flex-end;background:#1f4e79;color:#fff;white-space:pre-wrap}
+.msg.assistant{align-self:flex-start;background:#18222e}
+.msg p{margin:.3em 0}
+.acts{margin-top:8px;padding-top:6px;border-top:1px solid #2a3846;font-size:.9em}
+.mic{font-size:1.6em;width:64px;height:64px;border-radius:50%;padding:0}
+.mic.rec{background:#c0392b;animation:p 1.2s infinite}
+@keyframes p{50%{box-shadow:0 0 0 10px rgba(192,57,43,.25)}}
+</style>
+<script>
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = document.getElementById('mic'), ta = document.getElementById('msg'), hint = document.getElementById('hint');
+let rec = null, base = '';
+mic.onclick = () => {
+  if (!SR) { ta.focus(); hint.textContent = 'Tippe auf das 🎙 in der Tastatur unten rechts, um zu diktieren.'; return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'de-DE'; rec.continuous = true; rec.interimResults = true;
+  base = ta.value ? ta.value.trim() + ' ' : '';
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; ta.value = base + t; };
+  rec.onerror = e => { hint.textContent = 'Spracheingabe: ' + e.error + ' – alternativ Tastatur-Diktat nutzen.'; };
+  rec.onend = () => { mic.classList.remove('rec'); rec = null; hint.textContent = ''; };
+  rec.start(); mic.classList.add('rec'); hint.textContent = 'Ich höre zu … nochmal tippen zum Beenden.';
+};
+document.getElementById('f').onsubmit = () => {
+  if (rec) rec.stop();
+  const b = document.getElementById('send'); b.disabled = true; b.textContent = 'Claude denkt nach …';
+};
+location.hash === '#ende' && document.getElementById('ende').scrollIntoView();
+</script>
+{% endblock %}

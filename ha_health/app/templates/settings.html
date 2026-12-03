@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% block content %}
+<h1>Einstellungen</h1>
+<form method="post" action="/einstellungen" class="card">
+  <label>Persönliche Angaben für Berichte (Geburtsjahr, Größe, Blutgruppe, Hausarzt, Lebensumstände, Ziele …)</label>
+  <textarea name="profile" style="min-height:140px">{{ profile }}</textarea>
+  <label>Suchwörter für Arzttermine im Kalender (kommagetrennt, Groß/Klein egal)</label>
+  <textarea name="keywords">{{ keywords }}</textarea>
+  <div class="actions"><button>Speichern</button></div>
+</form>
+<div class="card" style="margin-top:14px"><h2>iPhone-App</h2>
+  <div class="row" style="align-items:flex-start">
+    <div style="flex:0 0 auto;background:#0f1419;padding:8px;border-radius:10px">{{ qr|safe }}</div>
+    <div>
+      <p class="small muted">In der HA-Health-App beim ersten Start diesen Code scannen – fertig. Alternativ manuell eintragen:</p>
+      <label>Server</label><input readonly value="{{ base_url }}">
+      <label>Zugangsschlüssel</label><input readonly value="{{ api_token }}" onclick="this.select()">
+      <p class="small muted">Rohdaten vom iPhone: <b>{{ '{:,}'.format(hk_count).replace(',', '.') }}</b></p>
+      <table>{% for d in devices %}<tr><td>{{ d.name }}</td><td class="small">App {{ d.app_version }}</td><td class="small muted">zuletzt {{ d.last_seen[:16].replace('T',' ') }} UTC · {{ d.last_batch }} Werte</td></tr>{% endfor %}</table>
+      <div class="actions">
+        <form class="inline" method="post" action="/einstellungen/app"><input type="hidden" name="action" value="resync"><button class="ghost sm">Komplett neu synchronisieren</button></form>
+        <form class="inline" method="post" action="/einstellungen/app" onsubmit="return confirm('Neuer Schlüssel – die App muss danach neu eingerichtet werden. Fortfahren?')"><input type="hidden" name="action" value="newtoken"><button class="danger sm">Neuen Schlüssel erzeugen</button></form>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="card" id="push" style="margin-top:14px"><h2>Benachrichtigungen & Kalender</h2>
+  <p class="small muted">Push aufs iPhone über die Home-Assistant-App: neue Befunde, auffällige Werte, neue Termine, Monats-Check (am 1.), Vorbereitung 7 Tage und Spickzettel 1 Tag vor Arztterminen.</p>
+  <form method="post" action="/einstellungen/benachrichtigung" class="row">
+    <div><label>HA-Benachrichtigungsdienst</label><input name="target" value="{{ notify_target }}"></div>
+    <div style="flex:0 0 auto"><label><input type="checkbox" name="enabled" value="1" {{ 'checked' if notify_enabled }}> aktiv</label></div>
+    <div style="flex:0 0 auto"><button class="sm" name="action" value="save">Speichern</button> <button class="ghost sm" name="action" value="test">Test senden</button></div>
+  </form>
+  <label>Kalender-Abo (alle Arzttermine aus HA Health, im iPhone unter Einstellungen → Kalender → Accounts → Kalenderabo hinzufügen)</label>
+  <input readonly value="{{ ics_url }}" onclick="this.select()">
+  <p class="small muted">Funktioniert, solange Tailscale auf dem iPhone an ist. Einzelne Termine gehen auch über „📅 In Kalender eintragen“ direkt in deinen Outlook-Kalender.</p>
+</div>
+<div class="card" id="update" style="margin-top:14px"><h2>Updates aus GitHub</h2>
+<p class="small muted">Prüft alle 6 Stunden auf eine neue Version. {{ update_msg }}</p>
+<form method="post" action="/einstellungen/update"><button class="ghost">⟳ Jetzt prüfen</button></form></div>
+<div class="card" id="paperless" style="margin-top:14px"><h2>Paperless-ngx</h2>
+  {% if pl_msg %}<p class="small" style="color:{{ '#e5675a' if pl_msg.startswith('Fehler') else '#3fb68b' }}">{{ pl_msg }}</p>{% endif %}
+  {% if pl_ok %}
+    <p class="small muted">Verbunden mit {{ pl_url }}. Dokumente mit dem Tag <b>Gesundheit</b> werden alle 30 Minuten abgeholt und von Claude zusammengefasst.</p>
+    <p class="small">{% if pl_status.running %}⏳ {{ pl_status.msg }}{% elif pl_last %}Letzter Abgleich: {{ pl_last.at[:16].replace('T',' ') }} UTC · {{ pl_last.gesamt }} Dokumente ({{ pl_last.neu }} neu){% endif %}{% if not pl_status.running and pl_status.msg.startswith('Fehler') %}<br><span style="color:#e5675a">{{ pl_status.msg }}</span>{% endif %}</p>
+    <div class="actions">
+      <form class="inline" method="post" action="/einstellungen/paperless"><input type="hidden" name="action" value="sync"><button class="sm">Jetzt abgleichen</button></form>
+      <form class="inline" method="post" action="/einstellungen/paperless"><input type="hidden" name="action" value="setup"><button class="ghost sm">Tags/Typen/Ärzte anlegen</button></form>
+      <form class="inline" method="post" action="/einstellungen/paperless"><input type="hidden" name="action" value="resummarize"><button class="ghost sm">Alle neu auswerten</button></form>
+      <form class="inline" method="post" action="/einstellungen/paperless" onsubmit="return confirm('Verbindung trennen?')"><input type="hidden" name="action" value="disconnect"><button class="danger sm">Trennen</button></form>
+    </div>
+  {% else %}
+    <p class="small muted">Einmal mit deinem Paperless-Login verbinden. Das Passwort wird nicht gespeichert, nur ein Zugriffsschlüssel. Danach werden Tag „Gesundheit“, Dokumenttypen und deine Ärzte als Korrespondenten angelegt.</p>
+    <form method="post" action="/einstellungen/paperless" autocomplete="off">
+      <input type="hidden" name="action" value="connect">
+      <label>Paperless-Adresse (intern)</label><input name="url" value="{{ pl_url }}">
+      <div class="row"><div><label>Benutzername</label><input name="username" autocapitalize="none"></div>
+      <div><label>Passwort</label><input name="password" type="password"></div></div>
+      <label>… oder API-Token (statt Benutzername/Passwort)</label><input name="token" type="password">
+      <div class="actions"><button>Verbinden</button></div>
+    </form>
+  {% endif %}
+</div>
+<div class="card" style="margin-top:14px"><h2>Verbindungen</h2>
+  <table>
+    <tr><td>Home Assistant</td><td>{{ ha_status }}</td></tr>
+    <tr><td>Kalender</td><td>{{ calendar }}</td></tr>
+    <tr><td>Sensoren</td><td class="small">{{ sensors|join(', ') }}</td></tr>
+    <tr><td>Claude</td><td>{{ ('aktiv, Modell ' ~ model) if ai_enabled else 'kein API-Schlüssel gesetzt' }}</td></tr>
+  </table>
+  <p class="small muted">Diese Werte kommen aus den Umgebungsvariablen des Containers (HA → Apps → HA Health → Konfiguration).</p>
+  <div class="actions"><a class="btn ghost" href="/logout">Abmelden</a></div>
+</div>
+<div class="card" style="margin-top:14px"><h2>Datensicherung</h2><p class="small muted">Komplette Datenbank herunterladen (Akte, Werte, Berichte).</p><a class="btn" href="/backup.db">⬇︎ Backup laden</a></div>
+{% endblock %}

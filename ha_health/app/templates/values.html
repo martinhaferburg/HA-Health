@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block content %}
+<h1>Messwerte</h1>
+<div class="tabs">{% for k, v in types.items() %}<a href="/werte?typ={{ k }}&tage={{ tage }}" class="{{ 'on' if k==typ }}">{{ v[1] }}</a>{% endfor %}</div>
+<div class="tabs">{% for d, l in [(30,'30 Tage'),(90,'3 Monate'),(365,'1 Jahr'),(1825,'5 Jahre'),(0,'Alles')] %}<a href="/werte?typ={{ typ }}&tage={{ d }}" class="{{ 'on' if d==tage }}">{{ l }}</a>{% endfor %}</div>
+<div class="card">
+  <h2>{{ t[1] }} <span class="muted small">({{ t[2] }}, Tagesmittel, {{ count }} Tage)</span></h2>
+  {% if count %}<canvas id="c" height="110"></canvas>{% else %}<p class="muted">Keine Daten im Zeitraum.</p>{% endif %}
+</div>
+<div class="grid" style="margin-top:14px">
+  <div class="card"><h2>Wert eintragen</h2>
+    <form method="post" action="/werte">
+      <label>Art</label>
+      <select name="typ" id="typsel" onchange="document.getElementById('bpf').style.display=this.value=='blutdruck'?'flex':'none';document.getElementById('vf').style.display=this.value=='blutdruck'?'none':'block'">
+        {% for k, v in types.items() %}<option value="{{ k }}" {{ 'selected' if k==typ }}>{{ v[1] }} ({{ v[2] }})</option>{% endfor %}
+        <option value="blutdruck">Blutdruck</option>
+      </select>
+      <div id="vf"><label>Wert</label><input name="value" inputmode="decimal"></div>
+      <div id="bpf" class="row" style="display:none">
+        <div><label>Systolisch</label><input name="systolic" inputmode="numeric"></div>
+        <div><label>Diastolisch</label><input name="diastolic" inputmode="numeric"></div>
+        <div><label>Puls</label><input name="pulse" inputmode="numeric"></div>
+      </div>
+      <label>Zeitpunkt (leer = jetzt)</label><input name="when" type="datetime-local">
+      <label>Notiz (nur Blutdruck)</label><input name="note">
+      <p><button>Speichern</button></p>
+    </form>
+    {% if recent %}<h3>Zuletzt manuell</h3><table>{% for r in recent %}<tr><td>{{ r.label }}</td><td>{{ '%.1f'|format(r.value) }} {{ r.unit }}</td><td class="small muted">{{ r.start_utc|de_date }}</td>
+      <td><form class="inline" method="post" action="/werte/{{ r.id }}/loeschen"><button class="ghost sm">✕</button></form></td></tr>{% endfor %}</table>{% endif %}
+  </div>
+  <div class="card"><h2>Blutdruck</h2>
+    <table><tr><th>Datum</th><th>Wert</th><th class="hide">Quelle</th></tr>
+    {% for b in bp %}<tr><td>{{ b.start_utc|de_date }}</td><td><b>{{ '%.0f'|format(b.systolic or 0) }}/{{ '%.0f'|format(b.diastolic or 0) }}</b>{% if b.pulse %} · {{ '%.0f'|format(b.pulse) }}{% endif %}</td><td class="hide small muted">{{ b.source }}{% if b.note %} – {{ b.note }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">Noch keine Messungen.</td></tr>{% endfor %}</table>
+  </div>
+</div>
+{% if count %}
+<script src="/static/chart.umd.min.js"></script>
+<script>
+const L = {{ labels|safe }}, D = {{ data|safe }};
+new Chart(document.getElementById('c'), {type: 'line',
+  data: {datasets: [{data: L.map((d, i) => ({x: Date.parse(d), y: D[i]})), borderColor: '#3ea6ff', backgroundColor: 'rgba(62,166,255,.12)',
+    fill: true, pointRadius: {{ 2 if count < 120 else 0 }}, tension: .25, borderWidth: 2}]},
+  options: {parsing: false, plugins: {legend: {display: false}, tooltip: {callbacks: {title: c => new Date(c[0].parsed.x).toLocaleDateString('de-DE')}}},
+    scales: {x: {type: 'linear', ticks: {color: '#8b9bab', maxTicksLimit: 8, callback: v => new Date(v).toLocaleDateString('de-DE', {month: 'short', year: '2-digit'})}, grid: {color: '#22303c'}},
+      y: {ticks: {color: '#8b9bab'}, grid: {color: '#22303c'}}}}});
+</script>{% endif %}
+{% endblock %}

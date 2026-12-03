@@ -1,0 +1,3 @@
+{"name": "HA Health", "short_name": "HA Health", "start_url": "/", "display": "standalone",
+ "background_color": "#0f1419", "theme_color": "#0f1419",
+ "icons": [{"src": "/static/icon.png", "sizes": "512x512", "type": "image/png"}]}

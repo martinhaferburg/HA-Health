@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block content %}
+<h1>Termine</h1>
+<div class="actions"><a class="btn" href="/termine/neu">+ Arzttermin anlegen</a></div>
+{% if err %}<div class="warnbox">Kalender nicht erreichbar: {{ err }}</div>{% endif %}
+<div class="grid">
+  <div class="card"><h2>Anstehende Arzttermine</h2>
+    <ul class="list">{% for a in upcoming %}
+      <li><a href="/termine/{{ a.id }}"><b>{{ a.date|de_date }}</b> {{ a.time or '' }} – {{ a.title or 'Termin' }}</a>
+        {% if a.status=='abgesagt' %}<span class="tag">abgesagt</span>{% elif a.briefing %}<span class="tag ok">vorbereitet</span>{% else %}<span class="tag warn">vorbereiten</span>{% endif %}
+        {% if a.calendar_uid %}<span class="tag med">Kalender</span>{% endif %}
+        {% if a.doctor or a.location %}<div class="small muted">{{ a.doctor }}{% if a.doctor and a.location %} · {% endif %}{{ a.location }}</div>{% endif %}</li>
+    {% else %}<li class="muted">Keine.</li>{% endfor %}</ul>
+  </div>
+  <div class="card"><h2>Kalender CAL_share <span class="muted small">(nächste 60 Tage, nur lesen)</span></h2>
+    <p class="small muted">Arztähnliche Einträge (blau) werden automatisch als Termin übernommen. Andere kannst du per „+“ übernehmen. Suchwörter unter ⚙︎.</p>
+    <ul class="list">{% for e in cal if e.medical or not ('volkswagen.de' in e.summary or 'vwgroup' in e.summary or 'cariad' in e.summary or 'AUDI.DE' in e.summary) %}
+      <li>{% if e.medical %}<span class="tag med">Arzt</span>{% endif %} <b>{{ e.date|de_date }}</b> {{ e.time }} {{ e.summary }}
+        {% if not e.medical %}<a class="btn ghost sm" href="/termine/neu?date_={{ e.date }}&time_={{ e.time }}&title={{ e.summary|urlencode }}&location={{ e.location|urlencode }}">+</a>{% endif %}</li>
+    {% else %}<li class="muted">Keine privaten Einträge.</li>{% endfor %}</ul>
+    <p class="small muted">Arbeitstermine (VW/Audi/Cariad) sind ausgeblendet.</p>
+  </div>
+</div>
+<div class="card" style="margin-top:14px"><h2>Vergangene Termine</h2>
+  <table><tr><th>Datum</th><th>Termin</th><th class="hide">Arzt</th><th>Protokoll</th></tr>
+  {% for a in past %}<tr><td>{{ a.date|de_date }}</td><td><a href="/termine/{{ a.id }}">{{ a.title or 'Termin' }}</a></td><td class="hide">{{ a.doctor or '' }}</td>
+    <td>{% if a.status=='abgesagt' %}<span class="tag">abgesagt</span>{% elif a.protocol %}<span class="tag ok">✓</span>{% else %}<span class="tag warn">fehlt</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Noch keine.</td></tr>{% endfor %}</table>
+  <p class="small"><a href="/termine?alle=1">Alle anzeigen</a></p>
+</div>
+{% endblock %}

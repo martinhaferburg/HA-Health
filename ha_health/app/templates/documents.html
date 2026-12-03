@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block content %}
+<h1>Dokumente</h1>
+<div class="card">
+  <h2>Hochladen</h2>
+  <p class="small muted"><b>Tipp:</b> Am besten mit Paperparrot scannen und in Paperless den Tag „Gesundheit“ setzen – dann landet es automatisch hier (🗂). Direkt hochladen geht auch: Arztbriefe, Befunde, Rezepte, Fotos – auch direkt vom iPhone (Kamera oder Dateien). Aus der HA-Health-App geht es über „Teilen“.</p>
+  <form method="post" action="/dokumente/hochladen" enctype="multipart/form-data" class="row">
+    <input type="hidden" name="back" value="/dokumente">
+    <div><label>Titel</label><input name="title" placeholder="z. B. Laborbefund Dr. Scherer"></div>
+    <div><label>Zu Termin</label><select name="appointment_id"><option value="">– keiner –</option>
+      {% for a in appts %}<option value="{{ a.id }}">{{ a.date|de_date }} {{ a.title }}</option>{% endfor %}</select></div>
+    <div><label>Datei</label><input type="file" name="file" accept="application/pdf,image/*" required></div>
+    <div style="flex:0 0 auto"><button>Hochladen</button></div>
+  </form>
+</div>
+<div class="card" style="margin-top:14px">
+  <h2>Alle Dokumente <span class="muted small">({{ docs|length }})</span></h2>
+  <table>
+    <tr><th>Datum</th><th>Titel</th><th class="hide">Termin</th><th></th></tr>
+    {% for d in docs %}<tr>
+      <td>{{ d.date|de_date }}</td>
+      <td><a href="/dokumente/{{ d.id }}" target="_blank">{{ '🗂' if d.paperless_id else '📄' }} {{ d.title }}</a>
+        {% if d.doc_type or d.correspondent %}<div class="small muted">{{ d.doc_type or '' }}{% if d.doc_type and d.correspondent %} · {% endif %}{{ d.correspondent or '' }}</div>{% endif %}
+        {% if d.summary %}<details><summary class="small">Zusammenfassung</summary><div class="small">{{ d.summary|md|safe }}</div></details>{% endif %}
+        {% if d.notes %}<div class="small muted">{{ d.notes }}</div>{% endif %}</td>
+      <td class="hide">{% if d.appointment_id %}<a href="/termine/{{ d.appointment_id }}">{{ d.appt_date|de_date }} {{ d.appt_title }}</a>{% else %}
+        <form method="post" action="/dokumente/{{ d.id }}/zuordnen" class="row" style="gap:6px">
+          <select name="appointment_id" style="min-width:160px"><option value="">zuordnen …</option>
+          {% for a in appts %}<option value="{{ a.id }}">{{ a.date|de_date }} {{ a.title }}</option>{% endfor %}</select>
+          <button class="ghost sm" style="flex:0 0 auto">OK</button></form>{% endif %}</td>
+      <td>{% if d.paperless_id %}<form class="inline" method="post" action="/dokumente/{{ d.id }}/auswerten"><button class="ghost sm" title="Laborwerte, Diagnosen, Medikamente auslesen">🔬</button></form>{% endif %}{% if not d.paperless_id %}<form class="inline" method="post" action="/dokumente/{{ d.id }}/loeschen" onsubmit="return confirm('Dokument löschen?')"><button class="ghost sm">✕</button></form>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="4" class="muted">Noch keine Dokumente.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+configuration:
+  pin:
+    name: PIN
+    description: Zugangs-PIN für die Web-App.
+  anthropic_api_key:
+    name: Claude-API-Schlüssel
+    description: Von console.anthropic.com – für Vorbereitungen, Auswertungen und Gesamtberichte.
+  anthropic_model:
+    name: Claude-Modell
+  tailscale_authkey:
+    name: Tailscale-Auth-Key
+    description: Nur beim ersten Start nötig (login.tailscale.com → Settings → Keys).
+  tailscale_name:
+    name: Tailscale-Name
+    description: Ergibt https://<name>.hound-degree.ts.net
+  kalender:
+    name: Kalender-Entität
+  sensoren:
+    name: Sensoren für die Übersicht
+    description: Kommagetrennte Entitäts-IDs.
+network:
+  8000/tcp: HA Health im Heimnetz

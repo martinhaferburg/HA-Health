@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f1419">
+<link rel="manifest" href="/static/manifest.json"><link rel="apple-touch-icon" href="/static/icon.png">
+<title>{% block title %}HA Health{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">HA <span>Health</span></a>
+  <nav>
+    <a href="/" class="{{ 'on' if nav=='dashboard' }}">Übersicht</a>
+    <a href="/berater" class="{{ 'on' if nav=='berater' }}">🎙 Berater</a>
+    <a href="/termine" class="{{ 'on' if nav in ('appointments','appointment_detail','appointment_edit') }}">Termine</a>
+    <a href="/werte" class="{{ 'on' if nav=='values' }}">Werte</a>
+    <a href="/labor" class="{{ 'on' if nav=='labor' }}">Labor</a>
+    <a href="/akte" class="{{ 'on' if nav in ('record','akte') }}">Akte</a>
+    <a href="/dokumente" class="{{ 'on' if nav=='documents' }}">Dokumente</a>
+    <a href="/akte/tagebuch">Tagebuch</a>
+    <a href="/berichte" class="{{ 'on' if nav=='reports' }}">Berichte</a>
+    <a href="/import" class="{{ 'on' if nav=='import' }}">Import</a>
+    <a href="/einstellungen" class="{{ 'on' if nav=='settings' }}">⚙︎</a>
+  </nav>
+</div></header>
+<main>{% block content %}{% endblock %}</main>
+</body></html>

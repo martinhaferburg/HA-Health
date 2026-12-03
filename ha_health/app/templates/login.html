@@ -1,0 +1,12 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="/static/icon.png">
+<title>HA Health – Anmelden</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<div class="login card">
+  <h1>HA <span style="color:var(--accent)">Health</span></h1>
+  <form method="post" action="/login">
+    <label for="pin">PIN</label>
+    <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" autofocus required>
+    <p><button style="width:100%">Entsperren</button></p>
+  </form>
+  {% if error %}<p style="color:var(--bad)">{{ error }}</p>{% endif %}
+</div></body></html>

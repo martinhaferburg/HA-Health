@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block content %}
+<h1>Berichte & Protokolle</h1>
+<div class="grid">
+  <div class="card"><h2>Neu erstellen</h2>
+    <p class="small muted">Die <b>Akte</b> fasst alles Erfasste zusammen (ohne KI, sofort). Der <b>Gesamtbericht</b> lässt Claude die Akte auswerten: Verlauf, Trends, offene Themen, Fragen an Ärzte.</p>
+    <div class="actions">
+      <a class="btn ghost" href="/berichte/akte" target="_blank">🖨 Akte als Protokoll</a>
+      {% if ai_enabled %}<form class="inline" method="post" action="/berichte/monatscheck" onsubmit="this.querySelector('button').textContent='Claude arbeitet …'"><button>📅 Gesundheits-Check jetzt</button></form>
+      <form class="inline" method="post" action="/berichte/gesamt" onsubmit="this.querySelector('button').textContent='Claude arbeitet … (bis 2 Min.)'"><button>🧠 Gesamtbericht erstellen</button></form>
+      {% else %}<span class="small muted">Für KI-Berichte ANTHROPIC_API_KEY setzen.</span>{% endif %}
+    </div>
+    <p class="small muted">Termin-Vorbereitungen erstellst du direkt im jeweiligen Termin.</p>
+  </div>
+  <div class="card"><h2>Gespeicherte Berichte</h2>
+    <ul class="list">{% for r in reports %}<li><a href="/berichte/{{ r.id }}">{{ r.title }}</a> <span class="tag">{{ r.kind }}</span> <span class="small muted">{{ r.created_at[:10]|de_date }}</span></li>
+    {% else %}<li class="muted">Noch keine.</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endblock %}

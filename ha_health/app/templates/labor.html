@@ -1,0 +1,103 @@
+{% extends "base.html" %}{% block content %}
+<h1>Laborwerte</h1>
+<div class="actions" style="margin-bottom:12px"><form class="inline" method="post" action="/labor/auswerten"><button>🧠 Laborwerte von Claude auswerten lassen</button></form></div>
+
+{% if sug_labs or sug_other %}
+<div class="card" id="vorschlaege" style="border-color:#8a6d1f">
+  <h2>Aus Befunden erkannt – bitte prüfen</h2>
+  <p class="small muted">Claude hat diese Angaben aus deinen Paperless-Dokumenten gelesen. Erst nach „✓“ landen sie in Akte und Auswertungen.</p>
+  {% if sug_labs %}
+  <table>
+    <tr><th>Datum</th><th>Wert</th><th class="hide">Referenz</th><th class="hide">Quelle</th><th></th></tr>
+    {% for r in sug_labs %}<tr>
+      <td>{{ r.date|de_date }}</td>
+      <td><b>{{ r.name }}</b> {{ r.value_text }} {{ r.unit or '' }} {% if r.flag in ('hoch','niedrig') %}<span class="flag {{ r.flag }}">{{ r.flag }}</span>{% endif %}</td>
+      <td class="hide small muted">{{ r.ref_low if r.ref_low is not none else '' }}–{{ r.ref_high if r.ref_high is not none else '' }}</td>
+      <td class="hide small muted">{{ r.doc_title or r.source }}</td>
+      <td style="white-space:nowrap">
+        <form class="inline" method="post" action="/labor/wert/{{ r.id }}/ok"><button class="sm">✓</button></form>
+        <form class="inline" method="post" action="/labor/wert/{{ r.id }}/weg"><button class="ghost sm">✕</button></form></td>
+    </tr>{% endfor %}
+  </table>
+  <form method="post" action="/labor/alle-uebernehmen" class="actions" onsubmit="return confirm('Alle erkannten Laborwerte übernehmen?')"><button class="ghost sm">Alle Laborwerte übernehmen</button></form>
+  {% endif %}
+  {% if sug_other %}
+  <table style="margin-top:10px">
+    {% for s in sug_other %}<tr>
+      <td class="small muted">{{ {'diagnose':'Diagnose','medikament':'Medikament','aufgabe':'Nächster Schritt','termin':'Termin'}[s.kind] }}</td>
+      <td><b>{{ s.data.name or s.data.title or s.data.titel }}</b>{% if s.kind=='termin' %} {{ s.data.datum|de_date }} {{ s.data.uhrzeit or '' }}{% endif %}
+        {% if s.kind=='diagnose' and s.data.icd %} ({{ s.data.icd }}){% endif %}
+        {% if s.kind=='medikament' %} {{ s.data.dosis or '' }} {{ s.data.einnahme or '' }}{% endif %}
+        <div class="small muted">{{ s.doc_title or '' }}</div></td>
+      <td style="white-space:nowrap">
+        <form class="inline" method="post" action="/labor/vorschlag/{{ s.id }}/ok"><button class="sm">✓</button></form>
+        <form class="inline" method="post" action="/labor/vorschlag/{{ s.id }}/weg"><button class="ghost sm">✕</button></form></td>
+    </tr>{% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+
+{% for p in panels %}{% if p.n or p.key != 'weitere' %}
+<div class="card" style="margin-top:14px">
+  <h2>{{ p.title }} <span class="muted small">({{ p.n }} Werte)</span></h2>
+  <table>
+    <tr><th>Parameter</th><th>Zuletzt</th><th class="hide">Referenz</th><th class="hide">Verlauf</th></tr>
+    {% for i in p['items'] %}{% if i.last or p.key != 'weitere' %}<tr>
+      <td>{{ i.name }}</td>
+      <td>{% if i.last %}<b>{{ i.last.value_text }}</b> <span class="small muted">{{ i.unit or '' }}</span>
+        {% if i.last.flag in ('hoch','niedrig') %}<span class="flag {{ i.last.flag }}">{{ i.last.flag }}</span>{% endif %}
+        <div class="small muted">{{ i.last.date|de_date }}</div>{% else %}<span class="muted small">–</span>{% endif %}</td>
+      <td class="hide small muted">{{ i.lo if i.lo is not none else '' }}{% if i.lo is not none or i.hi is not none %}–{% endif %}{{ i.hi if i.hi is not none else '' }}</td>
+      <td class="hide" style="width:180px">{% if i.hist|length >= 2 %}<canvas data-key="{{ i.key }}" height="50"></canvas>{% elif i.hist %}<span class="small muted">1 Wert</span>{% endif %}</td>
+    </tr>{% endif %}{% endfor %}
+  </table>
+  {% set allh = [] %}{% for i in p['items'] %}{% for h in i.hist %}{% set _ = allh.append(h) %}{% endfor %}{% endfor %}
+  {% if allh %}<details style="margin-top:8px"><summary class="small">Alle Einzelwerte</summary>
+    <table>{% for h in allh|sort(attribute='date', reverse=true) %}<tr>
+      <td class="small">{{ h.date|de_date }}</td><td class="small">{{ h.name }}</td><td class="small"><b>{{ h.value_text }}</b> {{ h.unit or '' }}</td>
+      <td class="small muted hide">{{ h.source or '' }}</td>
+      <td><form class="inline" method="post" action="/labor/{{ h.id }}/loeschen" onsubmit="return confirm('Wert löschen?')"><button class="ghost sm">✕</button></form></td>
+    </tr>{% endfor %}</table></details>{% endif %}
+</div>
+{% endif %}{% endfor %}
+
+<div class="card" style="margin-top:14px">
+  <h2>Wert von Hand eintragen</h2>
+  <form method="post" action="/labor/neu">
+    <div class="row">
+      <div><label>Datum</label><input type="date" name="date" value="{{ today }}" required></div>
+      <div><label>Parameter</label><select name="param" onchange="const o=this.selectedOptions[0];this.form.unit.placeholder=o.dataset.u||''">
+        {% for k, n, u in params %}<option value="{{ k }}" data-u="{{ u }}">{{ n }}</option>{% endfor %}</select></div>
+      <div><label>… oder anderer Name</label><input name="name" placeholder="z. B. Ferritin"></div>
+    </div>
+    <div class="row">
+      <div><label>Wert</label><input name="value" inputmode="decimal" required placeholder="z. B. 1,6 oder <0,5"></div>
+      <div><label>Einheit</label><input name="unit" placeholder="Standard"></div>
+      <div><label>Ref. unten</label><input name="ref_low" inputmode="decimal"></div>
+      <div><label>Ref. oben</label><input name="ref_high" inputmode="decimal"></div>
+    </div>
+    <div class="actions"><button>Speichern</button></div>
+  </form>
+</div>
+
+<style>
+.flag{font-size:.75em;padding:1px 6px;border-radius:6px;margin-left:4px}
+.flag.hoch{background:#5a1f1a;color:#ffb4a8}.flag.niedrig{background:#1a3a5a;color:#a8d4ff}
+</style>
+<script src="/static/chart.umd.min.js"></script>
+<script>
+const S = {{ series|safe }};
+document.querySelectorAll('canvas[data-key]').forEach(c => {
+  const s = S[c.dataset.key]; if (!s) return;
+  const pts = s.x.map((d, i) => ({x: Date.parse(d), y: s.y[i]})).filter(p => p.y !== null);
+  const ds = [{data: pts, borderColor: '#3ea6ff', pointRadius: 2, borderWidth: 2, tension: .2}];
+  const xs = [pts[0].x, pts[pts.length - 1].x];
+  if (s.hi !== null) ds.push({data: xs.map(x => ({x, y: s.hi})), borderColor: 'rgba(229,103,90,.5)', borderDash: [4, 3], pointRadius: 0, borderWidth: 1});
+  if (s.lo !== null) ds.push({data: xs.map(x => ({x, y: s.lo})), borderColor: 'rgba(62,166,255,.4)', borderDash: [4, 3], pointRadius: 0, borderWidth: 1});
+  new Chart(c, {type: 'line', data: {datasets: ds}, options: {parsing: false, animation: false,
+    plugins: {legend: {display: false}, tooltip: {callbacks: {title: t => new Date(t[0].parsed.x).toLocaleDateString('de-DE')}}},
+    scales: {x: {type: 'linear', display: false}, y: {display: false}}}});
+});
+</script>
+{% endblock %}

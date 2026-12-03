@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block content %}
+<h1>Gesundheitsakte</h1>
+{% if due %}<div class="warnbox"><ul style="margin:0 0 0 18px;padding:0">{% for d in due %}<li>{{ d }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="grid k">
+{% for k, e in entities.items() %}<a class="card kpi" href="/akte/{{ k }}" style="text-decoration:none;color:inherit"><div class="l">{{ e[1] }}</div><div class="v">{{ counts[k] }}</div></a>{% endfor %}
+</div>
+<div class="card" style="margin-top:14px"><h2>Impfstatus <span class="muted small">(jeweils letzte Impfung)</span></h2>
+  <table><tr><th>Gegen</th><th>Zuletzt</th><th class="hide">Impfstoff</th></tr>
+  {% for dis, v in vacc %}<tr><td>{{ dis }}</td><td>{{ v[0]|de_date }}</td><td class="hide">{{ v[1] }}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">Noch keine Impfungen – Impfpass unter „Import“ hochladen.</td></tr>{% endfor %}</table>
+  <p class="small muted">Hinweis: Ob und wann aufgefrischt werden muss, hängt vom Impfstoff und von Reisezielen ab – bitte mit dem Arzt klären. Automatisch geprüft wird nur Tetanus/Diphtherie (alle 10 Jahre).</p>
+</div>
+<div class="actions"><a class="btn ghost" href="/berichte/akte" target="_blank">🖨 Ganze Akte drucken</a></div>
+{% endblock %}

@@ -1,0 +1,135 @@
+"""Home-Assistant-Anbindung: Kalender (CAL_share) und Sensoren (Health Bridge)."""
+import os
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+from . import db
+
+HA_URL = os.environ.get("HA_URL", "").rstrip("/")
+HA_TOKEN = os.environ.get("HA_TOKEN", "")
+HA_CALENDAR = os.environ.get("HA_CALENDAR", "calendar.cal_share")
+HA_SENSORS = [s.strip() for s in os.environ.get(
+    "HA_SENSORS",
+    "sensor.body_mass_martin,sensor.resting_heart_rate_martin,sensor.heart_rate_martin,"
+    "sensor.steps_martin,sensor.active_calories_martin,sensor.last_sync_time_martin").split(",") if s.strip()]
+
+# Sensoren, die dauerhaft ins Archiv übernommen werden (HA-Sensor -> Apple-Typ, Bezeichnung)
+ARCHIVE_SENSORS = {
+    "sensor.body_mass_martin": ("HKQuantityTypeIdentifierBodyMass", "Gewicht"),
+    "sensor.resting_heart_rate_martin": ("HKQuantityTypeIdentifierRestingHeartRate", "Ruhepuls"),
+}
+
+DEFAULT_KEYWORDS = ("arzt, ärzt, dr., praxis, klinik, krankenhaus, physio, impf, blutabnahme, blutentnahme, "
+                    "implant, nuklear, schilddr, szintigr, doctolib, therap, vorsorge, kardiolog, orthopäd, "
+                    "dermatolog, radiolog, urolog, scherer, brunotte, sperber, gienapp, piter, holtz")
+
+
+def enabled():
+    return bool(HA_URL and HA_TOKEN)
+
+
+def _get(path, params=None):
+    r = httpx.get(f"{HA_URL}{path}", params=params, timeout=15,
+                  headers={"Authorization": f"Bearer {HA_TOKEN}"})
+    r.raise_for_status()
+    return r.json()
+
+
+def keywords():
+    raw = db.get_setting("calendar_keywords", DEFAULT_KEYWORDS)
+    return [k.strip().lower() for k in raw.split(",") if k.strip()]
+
+
+def is_medical(summary, location=""):
+    s = f"{summary or ''} {location or ''}".lower()
+    return any(k in s for k in keywords())
+
+
+def calendar_events(days_back=30, days_ahead=120):
+    if not enabled():
+        return []
+    now = datetime.now(timezone.utc)
+    data = _get(f"/api/calendars/{HA_CALENDAR}", {
+        "start": (now - timedelta(days=days_back)).isoformat(),
+        "end": (now + timedelta(days=days_ahead)).isoformat(),
+    })
+    events = []
+    for e in data:
+        st, en = e.get("start", {}), e.get("end", {})
+        start = st.get("dateTime") or st.get("date")
+        events.append({
+            "start": start,
+            "date": start[:10],
+            "time": start[11:16] if "T" in start else "",
+            "end": en.get("dateTime") or en.get("date"),
+            "summary": (e.get("summary") or "").strip(),
+            "location": (e.get("location") or "").strip(),
+            "uid": f"{start}|{(e.get('summary') or '').strip()}",
+            "medical": is_medical(e.get("summary"), e.get("location")),
+        })
+    events.sort(key=lambda x: x["start"])
+    return events
+
+
+def sync_calendar_appointments():
+    """Arztähnliche Kalendertermine automatisch als Termin anlegen (idempotent)."""
+    created = 0
+    for e in calendar_events(days_back=60, days_ahead=180):
+        if not e["medical"]:
+            continue
+        title = e["summary"].split(" – ")[0].strip()
+        with db.connect() as con:
+            cur = con.execute(
+                "INSERT OR IGNORE INTO appointments(date,time,title,location,calendar_uid,status) VALUES (?,?,?,?,?,?)",
+                (e["date"], e["time"], title, e["location"], e["uid"],
+                 "geplant" if e["date"] >= datetime.now().strftime("%Y-%m-%d") else "erledigt"))
+            created += cur.rowcount
+    return created
+
+
+def sensor_states():
+    if not enabled():
+        return []
+    out = []
+    for ent in HA_SENSORS:
+        try:
+            s = _get(f"/api/states/{ent}")
+            out.append({
+                "entity_id": ent,
+                "name": s["attributes"].get("friendly_name", ent),
+                "state": s["state"],
+                "unit": s["attributes"].get("unit_of_measurement", ""),
+                "updated": s.get("last_updated", "")[:16].replace("T", " "),
+            })
+        except Exception:  # noqa: BLE001
+            out.append({"entity_id": ent, "name": ent, "state": "nicht erreichbar", "unit": "", "updated": ""})
+    return out
+
+
+def archive_sensors():
+    """Aktuelle HA-Werte ins Archiv übernehmen (Zeitstempel = letzte Änderung in HA)."""
+    if not enabled():
+        return 0
+    n = 0
+    for ent, (typ, label) in ARCHIVE_SENSORS.items():
+        try:
+            s = _get(f"/api/states/{ent}")
+            val = float(s["state"])
+        except Exception:  # noqa: BLE001
+            continue
+        ts = datetime.fromisoformat(s["last_changed"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        n += db.exe_count(
+            "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
+            (typ, label, val, s["attributes"].get("unit_of_measurement"), ts, ts, "Home Assistant"))
+    return n
+
+
+def status():
+    if not enabled():
+        return "nicht konfiguriert (HA_URL / HA_TOKEN fehlen)"
+    try:
+        _get("/api/")
+        return "verbunden"
+    except Exception as e:  # noqa: BLE001
+        return f"Fehler: {e}"

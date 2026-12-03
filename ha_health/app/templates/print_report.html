@@ -1,0 +1,13 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title><link rel="stylesheet" href="/static/style.css">
+<style>body{max-width:860px;margin:auto;padding:20px}</style></head><body>
+<div class="noprint actions"><a class="btn ghost sm" href="javascript:history.back()">← Zurück</a><button class="sm" onclick="shareText()">📤 Teilen / Sichern</button><button class="sm ghost" onclick="copyText()">📋 Kopieren</button><button class="sm ghost" onclick="print()">🖨 Drucken</button>
+{% if rid %}<form class="inline" method="post" action="/berichte/{{ rid }}/loeschen" onsubmit="return confirm('Bericht löschen?')"><button class="danger sm">Löschen</button></form>{% endif %}</div>
+<h1>{{ title }}</h1><p class="muted small">Stand: {{ now }} · HA Health</p>
+<div class="md">{{ content|md|safe }}</div>
+<p class="muted small" style="margin-top:30px">Persönliche Aufzeichnung des Patienten. KI-generierte Abschnitte sind keine ärztliche Diagnose.</p>
+<script>
+function txt(){return document.querySelector('h1').innerText+"\n\n"+document.querySelector('.md').innerText}
+async function shareText(){const t=txt();try{if(navigator.share){await navigator.share({title:document.title,text:t});}else{await copyText();}}catch(e){}}
+async function copyText(){try{await navigator.clipboard.writeText(txt());alert('Kopiert');}catch(e){const a=document.createElement('textarea');a.value=txt();document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();alert('Kopiert');}}
+</script></body></html>

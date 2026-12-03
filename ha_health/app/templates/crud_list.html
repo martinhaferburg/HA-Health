@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+<p class="small"><a href="/akte">← Akte</a></p>
+<h1>{{ title }}</h1>
+<div class="actions"><a class="btn" href="/akte/{{ ent }}/neu">+ Neu</a>{% if ent == 'aerzte' %}<form class="inline" method="post" action="/aerzte/aus-daten"><button class="ghost">🔎 Aus meinen Daten anlegen</button></form><a class="btn ghost" href="/pruefung">✅ Daten prüfen</a>{% endif %}</div>
+<div class="card">
+<table>
+  <tr>{% for k, l, t in fields if t != 'area' %}<th class="{{ 'hide' if loop.index > 3 }}">{{ l }}</th>{% endfor %}<th></th></tr>
+  {% for r in rows %}<tr class="{{ 'done' if r.done }}">
+    {% for k, l, t in fields if t != 'area' %}<td class="{{ 'hide' if loop.index > 3 }}">{% if t == 'date' %}{{ r[k]|de_date }}{% else %}{{ r[k] if r[k] is not none else '' }}{% endif %}</td>{% endfor %}
+    <td style="white-space:nowrap">
+      {% if ent == 'aufgaben' %}<form class="inline" method="post" action="/aufgaben/{{ r.id }}/toggle"><input type="hidden" name="back" value="/akte/aufgaben"><button class="ghost sm">✓</button></form>{% endif %}
+      <a class="btn ghost sm" href="/akte/{{ ent }}/{{ r.id }}">Bearbeiten</a></td>
+  </tr>{% else %}<tr><td colspan="9" class="muted">Noch keine Einträge.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

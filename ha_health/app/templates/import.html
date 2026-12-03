@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block content %}
+<h1>Import & Daten</h1>
+<div class="grid">
+  <div class="card"><h2>Datei importieren</h2>
+    <p class="small muted">Erkannt werden automatisch:<br>
+      • <b>Apple-Health-Export</b> (Export.zip aus der Health-App → Profil → „Alle Gesundheitsdaten exportieren“) – auch mehrere GB, läuft im Hintergrund<br>
+      • <b>Impfpass</b> (XML-Export aus der Impfpass-App)<br>
+      • <b>health_archive.db</b> (deine bisherige Datenbank)<br>
+      Doppelte Einträge werden übersprungen – mehrfaches Importieren ist unkritisch.</p>
+    <input type="file" id="f">
+    <p><button id="b" onclick="up()">Hochladen & importieren</button></p>
+    <progress id="p" value="0" max="100" style="width:100%;display:none"></progress>
+    <p id="m" class="small"></p>
+  </div>
+  <div class="card"><h2>Status</h2>
+    <p id="st"><b>{{ status.message }}</b></p>
+    <pre id="log" class="small muted" style="white-space:pre-wrap;max-height:220px;overflow:auto">{{ status.log|join('\n') }}</pre>
+    <h3>Datenbestand</h3>
+    <table>{% for k, v in stats.items() %}<tr><td>{{ k }}</td><td><b>{{ '{:,}'.format(v).replace(',', '.') }}</b></td></tr>{% endfor %}</table>
+  </div>
+  <div class="card"><h2>Home Assistant</h2>
+    <p class="small muted">Gewicht und Ruhepuls aus Health Bridge werden alle 3 Stunden automatisch ins Archiv übernommen, arztähnliche Kalendertermine ebenso.</p>
+    <form method="post" action="/import/ha-sync"><button class="ghost">Jetzt abgleichen</button></form>
+    <h3>Sicherung</h3>
+    <a class="btn ghost" href="/export/db">Datenbank herunterladen</a>
+  </div>
+</div>
+<script>
+function up() {
+  const f = document.getElementById('f').files[0]; if (!f) return;
+  const x = new XMLHttpRequest(), fd = new FormData(), p = document.getElementById('p'), m = document.getElementById('m');
+  fd.append('file', f); p.style.display = 'block'; document.getElementById('b').disabled = true;
+  x.upload.onprogress = e => { p.value = e.loaded / e.total * 100; m.textContent = 'Hochladen … ' + Math.round(p.value) + ' %'; };
+  x.onload = () => { const r = JSON.parse(x.responseText || '{}'); m.textContent = r.error ? 'Fehler: ' + r.error : 'Hochgeladen – Import läuft (' + r.kind + ') …'; poll(); };
+  x.onerror = () => m.textContent = 'Upload fehlgeschlagen.';
+  x.open('POST', '/import'); x.send(fd);
+}
+function poll() {
+  fetch('/import/status').then(r => r.json()).then(s => {
+    document.getElementById('st').innerHTML = '<b>' + s.message + '</b>';
+    document.getElementById('log').textContent = s.log.join('\n');
+    if (s.running) setTimeout(poll, 2000); else setTimeout(() => location.reload(), 1500);
+  });
+}
+{% if status.running %}poll();{% endif %}
+</script>
+{% endblock %}

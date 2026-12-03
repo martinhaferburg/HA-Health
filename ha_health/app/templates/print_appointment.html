@@ -1,0 +1,20 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Termin {{ a.date }} – {{ a.title }}</title><link rel="stylesheet" href="/static/style.css">
+<style>body{max-width:860px;margin:auto;padding:20px} .pb{page-break-before:always}</style></head><body>
+<div class="noprint actions"><a class="btn ghost sm" href="/termine/{{ a.id }}">← Zurück</a><button class="sm" onclick="print()">🖨 Drucken / PDF</button></div>
+<h1>Arzttermin: {{ a.title or '' }}</h1>
+<p>{{ a.date|de_date }} {{ a.time or '' }}{% if a.doctor %} · {{ a.doctor }}{% endif %}{% if a.specialty %} · {{ a.specialty }}{% endif %}{% if a.location %} · {{ a.location }}{% endif %}</p>
+<div class="md">
+{% if a.reason %}<h2>Anlass</h2>{{ a.reason|md|safe }}{% endif %}
+{% if a.questions %}<h2>Meine Fragen</h2>{{ a.questions|md|safe }}{% endif %}
+{% if a.briefing %}<h2>Vorbereitung</h2>{{ a.briefing|md|safe }}{% endif %}
+{% if a.protocol %}<h2>Protokoll</h2>{{ a.protocol|md|safe }}{% endif %}
+{% if a.findings %}<h2>Befunde</h2>{{ a.findings|md|safe }}{% endif %}
+{% if a.next_steps %}<h2>Weiteres Vorgehen</h2>{{ a.next_steps|md|safe }}{% endif %}
+{% if tasks %}<h2>Aufgaben</h2><ul>{% for t in tasks %}<li>{{ '☑' if t.done else '☐' }} {{ t.title }}{% if t.due %} (bis {{ t.due|de_date }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+<div class="pb"></div>
+<h2>Anhang: Gesundheitsakte (Auszug)</h2>
+{{ akte|md|safe }}
+</div>
+<p class="muted small">Erstellt {{ now }} mit HA Health. Persönliche Aufzeichnung, keine ärztliche Dokumentation.</p>
+</body></html>

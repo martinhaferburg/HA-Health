@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+<p class="small"><a href="/akte/{{ ent }}">← {{ title }}</a></p>
+<h1>{{ title }}: {{ 'bearbeiten' if row.id else 'neu' }}</h1>
+<form method="post" action="/akte/{{ ent }}/speichern" class="card">
+  <input type="hidden" name="id" value="{{ row.id or '' }}">
+  {% for k, l, t in fields %}
+    <label>{{ l }}</label>
+    {% if t == 'area' %}<textarea name="{{ k }}">{{ row[k] or '' }}</textarea>
+    {% elif t is not string %}<select name="{{ k }}"><option></option>{% for o in t %}<option {{ 'selected' if row[k]==o }}>{{ o }}</option>{% endfor %}</select>
+    {% else %}<input name="{{ k }}" type="{{ t }}" value="{{ row[k] if row[k] is not none else '' }}" {{ 'required' if loop.first }} {{ 'min=0 max=10' if t=='number' }}>{% endif %}
+  {% endfor %}
+  <div class="actions"><button>Speichern</button><a class="btn ghost" href="/akte/{{ ent }}">Abbrechen</a></div>
+</form>
+{% if row.id %}<form method="post" action="/akte/{{ ent }}/{{ row.id }}/loeschen" onsubmit="return confirm('Wirklich löschen?')"><button class="danger sm">Löschen</button></form>{% endif %}
+{% endblock %}

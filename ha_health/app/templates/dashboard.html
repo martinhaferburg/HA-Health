@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block content %}
+<h1>Übersicht</h1>
+{% if due %}<div class="warnbox"><b>Zu erledigen:</b><ul style="margin:6px 0 0 18px;padding:0">{% for d in due %}<li>{{ d }}</li>{% endfor %}</ul></div>{% endif %}
+{% if last_error %}<div class="warnbox"><form class="inline" method="post" action="/fehler/ok">⚠️ {{ last_error }} <button class="ghost sm">OK</button></form></div>{% endif %}
+{% if upcoming %}{% set n = upcoming[0] %}
+<a class="hero" href="/termine/{{ n.id }}"><div class="hl">Nächster Termin</div><div class="hv">{{ n.title or 'Termin' }}</div>
+<div class="hs">{{ n.date|de_date }} {{ n.time or '' }}{% if n.doctor %} · {{ n.doctor }}{% endif %} · {% if n.briefing %}vorbereitet{% else %}noch nicht vorbereitet{% endif %}</div></a>{% endif %}
+{% for g, items in tiles %}
+<h2 class="sec">{{ g }}</h2>
+<div class="tiles">
+{% for t in items %}<a class="tile" href="/werte?typ={{ t.key }}"><div class="ti">{{ t.icon }}</div>
+  <div class="tl">{{ t.label }}</div>
+  <div class="tv">{{ t.value }}<span class="tu"> {{ t.unit }}</span></div>
+  <div class="tf"><span class="tt {{ t.cls }}">{{ t.trend or '·' }}</span>{% if t.date %}<span class="td">{{ t.date }}</span>{% endif %}</div>
+  <div class="ts">{{ t.spark|safe }}</div></a>{% endfor %}
+</div>{% endfor %}
+{% if bp %}<h2 class="sec">Blutdruck</h2><div class="tiles"><a class="tile" href="/werte"><div class="ti">🩺</div><div class="tl">Zuletzt</div>
+<div class="tv">{{ '%.0f'|format(bp[0].systolic) }}/{{ '%.0f'|format(bp[0].diastolic) }}<span class="tu"> mmHg</span></div><div class="tf"><span class="td">{{ bp[0].start_utc|de_date }}</span></div></a></div>{% endif %}
+<h2 class="sec">Alltag</h2>
+<div class="grid">
+  <div class="card"><h2>Nächste Arzttermine</h2>
+    <ul class="list">{% for a in upcoming %}
+      <li><a href="/termine/{{ a.id }}"><b>{{ a.date|de_date }}</b> {{ a.time or '' }} – {{ a.title or 'Termin' }}</a>
+        {% if a.briefing %}<span class="tag ok">vorbereitet</span>{% else %}<span class="tag warn">nicht vorbereitet</span>{% endif %}
+        {% if a.doctor %}<div class="small muted">{{ a.doctor }}</div>{% endif %}</li>
+    {% else %}<li class="muted">Keine anstehenden Termine.</li>{% endfor %}</ul>
+    <div class="actions"><a class="btn sm" href="/termine/neu">+ Termin</a><a class="btn ghost sm" href="/termine">Alle Termine</a></div>
+  </div>
+  <div class="card"><h2>Offene Aufgaben</h2>
+    <ul class="list">{% for t in tasks %}
+      <li><form class="inline" method="post" action="/aufgaben/{{ t.id }}/toggle"><input type="hidden" name="back" value="/"><button class="ghost sm">✓</button></form>
+        {{ t.title }} {% if t.due %}<span class="tag {{ 'warn' if t.due <= today else '' }}">{{ t.due|de_date }}</span>{% endif %}</li>
+    {% else %}<li class="muted">Nichts offen.</li>{% endfor %}</ul>
+    <form method="post" action="/aufgaben/neu" class="row"><input type="hidden" name="back" value="/">
+      <input name="title" placeholder="Neue Aufgabe" required><input name="due" type="date" style="flex:0 1 150px"><button class="sm" style="flex:0 0 auto">+</button></form>
+  </div>
+</div>
+{% endblock %}

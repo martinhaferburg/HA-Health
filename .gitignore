@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+ha_health/app/seed_private.py
+ha_health/CONZEPT.md

@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block content %}
+<h1>{{ 'Termin bearbeiten' if a.id else 'Neuer Arzttermin' }}</h1>
+<form method="post" action="/termine/speichern" class="card">
+  <input type="hidden" name="id" value="{{ a.id or '' }}">
+  <div class="row">
+    <div><label>Datum</label><input type="date" name="date" value="{{ a.date or '' }}" required></div>
+    <div><label>Uhrzeit</label><input type="time" name="time" value="{{ a.time or '' }}"></div>
+    <div><label>Status</label><select name="status">{% for s in ['geplant','erledigt','abgesagt'] %}<option {{ 'selected' if a.status==s }}>{{ s }}</option>{% endfor %}</select></div>
+  </div>
+  <label>Titel</label><input name="title" value="{{ a.title or '' }}" placeholder="z. B. Schilddrüse Kontrolle">
+  <div class="row">
+    <div><label>Arzt</label><input name="doctor" list="docs" value="{{ a.doctor or '' }}">
+      <datalist id="docs">{% for d in doctors %}<option value="{{ d.name }}">{{ d.specialty or '' }}</option>{% endfor %}</datalist></div>
+    <div><label>Fachrichtung</label><input name="specialty" list="specs" value="{{ a.specialty or '' }}">
+      <datalist id="specs">{% for s in ['Hausarzt','Zahnarzt','Kieferchirurgie','Nuklearmedizin','Endokrinologie','Dermatologie','Kardiologie','Orthopädie','Radiologie','Labor','Reisemedizin'] %}<option value="{{ s }}">{% endfor %}</datalist></div>
+  </div>
+  <label>Ort</label><input name="location" value="{{ a.location or '' }}">
+  <label>Anlass / Beschwerden</label><textarea name="reason">{{ a.reason or '' }}</textarea>
+  <label>Meine Fragen an den Arzt</label><textarea name="questions" placeholder="Eine Frage pro Zeile">{{ a.questions or '' }}</textarea>
+  <h3>Nach dem Termin</h3>
+  <label>Protokoll – was wurde besprochen / untersucht?</label><textarea name="protocol" style="min-height:140px">{{ a.protocol or '' }}</textarea>
+  <label>Befunde / Werte / Diagnosen</label><textarea name="findings">{{ a.findings or '' }}</textarea>
+  <label>Vereinbartes weiteres Vorgehen</label><textarea name="next_steps">{{ a.next_steps or '' }}</textarea>
+  <div class="actions"><button>Speichern</button><a class="btn ghost" href="{{ '/termine/' ~ a.id if a.id else '/termine' }}">Abbrechen</a></div>
+</form>
+{% endblock %}

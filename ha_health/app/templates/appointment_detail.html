@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block content %}
+<h1>{{ a.title or 'Termin' }}</h1>
+<p class="muted">{{ a.date|de_date }} {{ a.time or '' }}{% if a.doctor %} · {{ a.doctor }}{% endif %}{% if a.specialty %} · {{ a.specialty }}{% endif %}{% if a.location %} · {{ a.location }}{% endif %}
+  <span class="tag">{{ a.status }}</span>{% if a.calendar_uid %} <span class="tag med">aus Kalender</span>{% endif %}
+  <a class="btn ghost sm" href="/termine/{{ a.id }}/kalender.ics?k={{ ics_k }}">📅 In Kalender eintragen</a></p>
+<div class="actions">
+  <a class="btn" href="/termine/{{ a.id }}/bearbeiten">Bearbeiten / Protokoll schreiben</a>
+  {% if ai_enabled %}
+  <form class="inline" method="post" action="/termine/{{ a.id }}/ki/vorbereitung" onsubmit="this.querySelector('button').textContent='Claude arbeitet … (bis 1 Min.)'"><button class="ghost">🧠 Vorbereitung erstellen</button></form>
+  {% if a.protocol %}<form class="inline" method="post" action="/termine/{{ a.id }}/ki/auswertung" onsubmit="this.querySelector('button').textContent='Claude arbeitet …'"><button class="ghost">🧠 Protokoll auswerten</button></form>{% endif %}
+  {% endif %}
+  <a class="btn ghost" href="/termine/{{ a.id }}/druck" target="_blank">🖨 Druckansicht</a>
+</div>
+{% if not a.doctor and not a.reason %}<div class="warnbox">Tipp: Trag Arzt, Fachrichtung und Anlass ein – dann kann die Vorbereitung frühere Befunde gezielt heranziehen.</div>{% endif %}
+<div class="grid">
+  <div class="card md">
+    <h2>Vor dem Termin</h2>
+    <h3>Anlass</h3>{{ (a.reason or '–')|md|safe }}
+    <h3>Meine Fragen</h3>{{ (a.questions or '–')|md|safe }}
+    {% if prev %}<h3>Frühere Termine dazu</h3><ul>{% for p in prev %}<li><a href="/termine/{{ p.id }}">{{ p.date|de_date }} {{ p.title }}</a>{% if p.findings %} – <span class="small">{{ p.findings[:140] }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  <div class="card md">
+    <h2>Nach dem Termin</h2>
+    <h3>Protokoll</h3>{{ (a.protocol or '_noch nicht geschrieben_')|md|safe }}
+    <h3>Befunde</h3>{{ (a.findings or '–')|md|safe }}
+    <h3>Weiteres Vorgehen</h3>{{ (a.next_steps or '–')|md|safe }}
+  </div>
+</div>
+{% if a.briefing %}<div class="card md" style="margin-top:14px"><h2>🧠 Vorbereitung</h2>{{ a.briefing|md|safe }}</div>{% endif %}
+<div class="grid" style="margin-top:14px">
+  <div class="card"><h2>Aufgaben aus diesem Termin</h2>
+    <ul class="list">{% for t in tasks %}<li class="{{ 'done' if t.done }}">
+      <form class="inline" method="post" action="/aufgaben/{{ t.id }}/toggle"><input type="hidden" name="back" value="/termine/{{ a.id }}"><button class="ghost sm">✓</button></form>
+      {{ t.title }} {% if t.due %}<span class="tag">{{ t.due|de_date }}</span>{% endif %}
+      <form class="inline" method="post" action="/aufgaben/{{ t.id }}/loeschen"><input type="hidden" name="back" value="/termine/{{ a.id }}"><button class="ghost sm">✕</button></form></li>
+    {% else %}<li class="muted">Keine.</li>{% endfor %}</ul>
+    <form method="post" action="/aufgaben/neu" class="row"><input type="hidden" name="back" value="/termine/{{ a.id }}"><input type="hidden" name="appointment_id" value="{{ a.id }}">
+      <input name="title" placeholder="Neue Aufgabe" required><input name="due" type="date" style="flex:0 1 150px"><button class="sm" style="flex:0 0 auto">+</button></form>
+  </div>
+  <div class="card"><h2>Dokumente & Berichte</h2>
+    <ul class="list">{% for d in docs %}<li>📄 <a href="/dokumente/{{ d.id }}">{{ d.title }}</a> <span class="small muted">{{ d.date|de_date }}</span></li>{% endfor %}
+      {% for r in reports %}<li>🧠 <a href="/berichte/{{ r.id }}">{{ r.title }}</a> <span class="small muted">{{ r.created_at[:10]|de_date }}</span></li>{% endfor %}
+      {% if not docs and not reports %}<li class="muted">Noch nichts.</li>{% endif %}</ul>
+    <form method="post" action="/dokumente/hochladen" enctype="multipart/form-data" class="row">
+      <input type="hidden" name="appointment_id" value="{{ a.id }}"><input type="hidden" name="back" value="/termine/{{ a.id }}">
+      <input name="title" placeholder="Titel (z. B. Arztbrief)"><input type="file" name="file" required><button class="sm" style="flex:0 0 auto">Hochladen</button></form>
+  </div>
+</div>
+<form method="post" action="/termine/{{ a.id }}/loeschen" style="margin-top:20px" onsubmit="return confirm('Termin wirklich löschen?')"><button class="danger sm">Termin löschen</button></form>
+{% endblock %}

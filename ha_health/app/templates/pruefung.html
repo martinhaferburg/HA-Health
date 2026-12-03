@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block content %}
+<p class="small"><a href="/akte/aerzte">← Ärzte</a></p><h1>Datenprüfung</h1>
+{% if msg %}<div class="card small" style="margin-bottom:12px">{{ msg }}</div>{% endif %}
+<div class="card"><ul class="list">{% for lvl, t, link in items %}<li><span class="tag {{ 'warn' if lvl != 'info' else '' }}">{{ {'bad':'Fehler','warn':'prüfen','info':'Hinweis'}[lvl] }}</span> <a href="{{ link }}">{{ t }}</a></li>
+{% else %}<li class="muted">Keine Auffälligkeiten.</li>{% endfor %}</ul></div>{% endblock %}
