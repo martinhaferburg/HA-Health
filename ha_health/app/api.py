@@ -150,6 +150,8 @@ async def healthkit_samples(request: Request):
         val = float(val) if isinstance(val, (int, float)) else None
         raw.append((uuid, typ, s.get("kind"), val, None if val is not None else str(s.get("value")),
                     s.get("unit"), start, end, s.get("source"), json.dumps(s.get("metadata") or {}), now))
+        if (s.get("metadata") or {}).get("HAHealthOrigin") or s.get("source") == "HA Health":
+            continue  # von dieser App selbst geschrieben (Waage) – nicht zurückspielen
         if typ in importers.VITAL_TYPES and val is not None and start:
             vit.append((typ, importers.VITAL_TYPES[typ], val, s.get("unit"), start, end, s.get("source") or "iPhone"))
             if typ.endswith("BloodPressureSystolic") or typ.endswith("BloodPressureDiastolic"):
@@ -186,6 +188,15 @@ async def healthkit_samples(request: Request):
     except Exception:  # noqa: BLE001
         pass
     return {"received": len(samples), "inserted": inserted, "deleted": len(deleted)}
+
+
+@router.get("/outbox")
+def outbox(after: int = 0, limit: int = 100):
+    """Waagenwerte aus HA, die die iOS-App nach Apple Health schreiben soll."""
+    marks = ",".join("?" * len(ha.SCALE_TO_APPLE))
+    rows = db.q(f"SELECT id,type,value,unit,start_utc FROM vitals WHERE source=? AND id>? AND type IN ({marks}) "
+                "ORDER BY id LIMIT ?", (ha.SCALE_SOURCE, after, *ha.SCALE_TO_APPLE, min(limit, 500)))
+    return {"items": rows}
 
 
 def _rebuild_daily(types):

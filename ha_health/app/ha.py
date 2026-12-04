@@ -20,6 +20,25 @@ ARCHIVE_SENSORS = {
     "sensor.resting_heart_rate_martin": ("HKQuantityTypeIdentifierRestingHeartRate", "Ruhepuls"),
 }
 
+# Personenwaage (Renpho QN-Scale, per Bluetooth in HA): Sensor-Endung -> (Typ, Bezeichnung, Einheit, Faktor)
+SCALE_PREFIX = os.environ.get("HA_SCALE_PREFIX", "sensor.bad_qn_scale_a4_c1_38_cb_ba_69_martin_s_")
+SCALE_SOURCE = "Waage (HA)"
+_Q = "HKQuantityTypeIdentifier"
+SCALE_SENSORS = {
+    "weight": (_Q + "BodyMass", "Gewicht", "kg", 1),
+    "body_mass_index": (_Q + "BodyMassIndex", "BMI", "count", 1),
+    "body_fat_percentage": (_Q + "BodyFatPercentage", "Körperfett", "%", 0.01),
+    "fat_free_mass": (_Q + "LeanBodyMass", "Magermasse", "kg", 1),
+    "muscle_mass": ("HAScaleMuscleMass", "Muskelmasse", "kg", 1),
+    "body_water_percentage": ("HAScaleBodyWater", "Körperwasser", "%", 1),
+    "bone_mass": ("HAScaleBoneMass", "Knochenmasse", "kg", 1),
+    "basal_metabolic_rate": ("HAScaleBMR", "Grundumsatz", "kcal", 1),
+    "protein_percentage": ("HAScaleProtein", "Eiweiß", "%", 1),
+    "skeletal_muscle_percentage": ("HAScaleSkeletalMuscle", "Skelettmuskel", "%", 1),
+}
+# Diese vier gehen zusätzlich zurück nach Apple Health (iOS-App schreibt sie)
+SCALE_TO_APPLE = [v[0] for k, v in SCALE_SENSORS.items() if v[0].startswith(_Q)]
+
 DEFAULT_KEYWORDS = ("arzt, ärzt, dr., praxis, klinik, krankenhaus, physio, impf, blutabnahme, blutentnahme, "
                     "implant, nuklear, schilddr, szintigr, doctolib, therap, vorsorge, kardiolog, orthopäd, "
                     "dermatolog, radiolog, urolog, scherer, brunotte, sperber, gienapp, piter, holtz")
@@ -122,6 +141,22 @@ def archive_sensors():
         n += db.exe_count(
             "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
             (typ, label, val, s["attributes"].get("unit_of_measurement"), ts, ts, "Home Assistant"))
+    return n + archive_scale()
+
+
+def archive_scale():
+    """Waagenwerte aus HA übernehmen (Zeitstempel = letzte Änderung; identische Werte werden ignoriert)."""
+    n = 0
+    for suffix, (typ, label, unit, factor) in SCALE_SENSORS.items():
+        try:
+            s = _get(f"/api/states/{SCALE_PREFIX}{suffix}")
+            val = round(float(s["state"]) * factor, 4)
+        except Exception:  # noqa: BLE001
+            continue
+        ts = datetime.fromisoformat(s["last_changed"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        n += db.exe_count(
+            "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
+            (typ, label, val, unit, ts, ts, SCALE_SOURCE))
     return n
 
 
