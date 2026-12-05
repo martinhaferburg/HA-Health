@@ -141,7 +141,7 @@ def archive_sensors():
         n += db.exe_count(
             "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
             (typ, label, val, s["attributes"].get("unit_of_measurement"), ts, ts, "Home Assistant"))
-    return n + archive_scale()
+    return n + archive_scale() + archive_brush()
 
 
 def archive_scale():
@@ -157,6 +157,48 @@ def archive_scale():
         n += db.exe_count(
             "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
             (typ, label, val, unit, ts, ts, SCALE_SOURCE))
+    return n
+
+
+BRUSH = "sensor.io_series_d269"  # Oral-B iO (HA-Integration oralb)
+
+
+def archive_brush():
+    """Putzsitzungen aus dem HA-Verlauf (Sensor 'Dauer') als Messwert Zähneputzen (Minuten) übernehmen."""
+    if not enabled():
+        return 0
+    start = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    try:
+        data = _get(f"/api/history/period/{start}", {"filter_entity_id": BRUSH + "_dauer",
+                                                      "minimal_response": "1", "no_attributes": "1"})
+    except Exception:  # noqa: BLE001
+        return 0
+    n, cur = 0, None
+    pts = (data[0] if data else []) + [{"state": "0", "last_changed": None}]
+    for p in pts:
+        try:
+            v = float(p["state"])
+        except (TypeError, ValueError):
+            continue
+        if v > 0:
+            if cur is None:
+                cur = {"start": p.get("last_changed"), "max": v}
+            cur["max"] = max(cur["max"], v)
+        elif cur:
+            if cur["start"] and cur["max"] >= 20:
+                ts = datetime.fromisoformat(cur["start"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                n += db.exe_count(
+                    "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
+                    (_Q + "HAToothbrushing", "Zähneputzen", round(cur["max"] / 60, 2), "min", ts, ts, "Zahnbürste (HA)"))
+            cur = None
+    try:
+        b = float(_get(f"/api/states/{BRUSH}_batterie")["state"])
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00Z")
+        n += db.exe_count(
+            "INSERT OR IGNORE INTO vitals(type,label,value,unit,start_utc,end_utc,source) VALUES (?,?,?,?,?,?,?)",
+            (_Q + "HAToothbrushBattery", "Zahnbürste Akku", b, "%", day, day, "Zahnbürste (HA)"))
+    except Exception:  # noqa: BLE001
+        pass
     return n
 
 

@@ -138,6 +138,17 @@ def _background():
         time.sleep(3 * 3600)
 
 
+def _brush_loop():
+    time.sleep(120)
+    while True:
+        try:
+            ha.archive_brush()
+            ha.archive_scale()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(15 * 60)
+
+
 def _paperless_loop():
     time.sleep(60)
     while True:
@@ -168,6 +179,7 @@ def startup():
     threading.Thread(target=_background, daemon=True).start()
     threading.Thread(target=_checks_loop, daemon=True).start()
     threading.Thread(target=_paperless_loop, daemon=True).start()
+    threading.Thread(target=_brush_loop, daemon=True).start()
     threading.Thread(target=_update_loop, daemon=True).start()
 
 

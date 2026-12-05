@@ -14,6 +14,7 @@ METRICS = [
     ("spo2", "OxygenSaturation", "Sauerstoff", "🫁", "%", 100, "last", 0, "Herz & Kreislauf", True),
     ("atemfrequenz", "RespiratoryRate", "Atemfrequenz", "🌬️", "/min", 1, "last", 1, "Herz & Kreislauf", None),
     ("vo2max", "VO2Max", "VO₂max", "🏃", "ml/kg·min", 1, "last", 1, "Herz & Kreislauf", True),
+    ("zaehne", "HAToothbrushing", "Zähneputzen", "🪥", "min", 1, "day", 1, "Körper", True),
     ("gewicht", "BodyMass", "Gewicht", "⚖️", "kg", 1, "last", 1, "Körper", None),
     ("bmi", "BodyMassIndex", "BMI", "📏", "", 1, "last", 1, "Körper", None),
     ("koerperfett", "BodyFatPercentage", "Körperfett", "🧍", "%", 100, "last", 1, "Körper", False),
