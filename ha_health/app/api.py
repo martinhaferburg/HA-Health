@@ -18,6 +18,27 @@ MIN_APP_VERSION = "1.0.0"
 
 router = APIRouter(prefix="/api/v1")
 
+MAX_DOC_BYTES = 100 << 20      # 100 MB je Dokument
+MAX_IMPORT_BYTES = 10 << 30    # 10 GB je Import-Datei
+
+
+async def save_upload(file: UploadFile, dest: Path, limit: int, chunk_size: int = 1 << 20) -> bytes:
+    """Schreibt den Upload nach dest, bricht über limit mit 413 ab und gibt die ersten 4096 Bytes zurück."""
+    head, size = b"", 0
+    try:
+        with open(dest, "wb") as out:
+            while chunk := await file.read(chunk_size):
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(413, f"Datei zu groß (max. {limit >> 30} GB)." if limit >= 1 << 30 else f"Datei zu groß (max. {limit >> 20} MB).")
+                if not head:
+                    head = chunk[:4096]
+                out.write(chunk)
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    return head
+
 Q = "HKQuantityTypeIdentifier"
 C = "HKCategoryTypeIdentifier"
 
@@ -233,9 +254,7 @@ def push_sensors():
 @router.post("/documents")
 async def documents(file: UploadFile = File(...), title: str = Form(""), notes: str = Form("")):
     stored = f"{secrets.token_hex(8)}_{Path(file.filename or 'dokument').name}"
-    with open(db.DATA_DIR / "docs" / stored, "wb") as out:
-        while chunk := await file.read(1 << 20):
-            out.write(chunk)
+    await save_upload(file, db.DATA_DIR / "docs" / stored, MAX_DOC_BYTES)
     did = db.exe("INSERT INTO documents(date,title,filename,stored_name,notes) VALUES (?,?,?,?,?)",
                  (datetime.now().strftime("%Y-%m-%d"), title or file.filename, file.filename, stored,
                   notes or "Eingang (iPhone-App)"))

@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import markdown as md
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -52,7 +52,7 @@ def _valid(token: str) -> bool:
         return False
 
 
-FAILS = {"count": 0, "until": 0.0}
+FAILS: dict[str, dict] = {}   # je Client-IP: {"count", "until"}
 
 
 @app.middleware("http")
@@ -86,16 +86,20 @@ def login_form(request: Request):
 @app.post("/login")
 def login(request: Request, pin: str = Form(...)):
     now = time.time()
-    if FAILS["until"] > now:
+    for k in [k for k, v in FAILS.items() if v["until"] < now and v["count"] == 0]:
+        del FAILS[k]
+    client = request.client.host if request.client else "?"
+    st = FAILS.setdefault(client, {"count": 0, "until": 0.0})
+    if st["until"] > now:
         return templates.TemplateResponse(request, "login.html", {
-            "error": f"Zu viele Fehlversuche – bitte {int((FAILS['until'] - now) / 60) + 1} Min. warten."}, status_code=429)
+            "error": f"Zu viele Fehlversuche – bitte {int((st['until'] - now) / 60) + 1} Min. warten."}, status_code=429)
     if not APP_PIN or not hmac.compare_digest(pin.strip(), APP_PIN):
-        FAILS["count"] += 1
-        if FAILS["count"] >= 5:
-            FAILS["until"], FAILS["count"] = now + 15 * 60, 0
+        st["count"] += 1
+        if st["count"] >= 5:
+            st["until"], st["count"] = now + 15 * 60, 0
         time.sleep(1)
         return templates.TemplateResponse(request, "login.html", {"error": "PIN falsch."}, status_code=401)
-    FAILS["count"] = 0
+    FAILS.pop(client, None)
     resp = RedirectResponse("/", 303)
     resp.set_cookie(COOKIE, _sign(int(now) + SESSION_DAYS * 86400), max_age=SESSION_DAYS * 86400,
                     httponly=True, secure=request.url.scheme == "https", samesite="lax")
@@ -106,7 +110,8 @@ def login(request: Request, pin: str = Form(...)):
 def app_login(request: Request):
     """Die iPhone-App öffnet die Weboberfläche mit ihrem Token und bekommt eine Sitzung."""
     nxt = request.query_params.get("next", "/")
-    resp = RedirectResponse(nxt if nxt.startswith("/") and not nxt.startswith("//") else "/", 303)
+    safe = nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt and "\n" not in nxt and "\r" not in nxt
+    resp = RedirectResponse(nxt if safe else "/", 303)
     resp.set_cookie(COOKIE, _sign(int(time.time()) + 365 * 86400), max_age=365 * 86400,
                     httponly=True, secure=request.url.scheme == "https", samesite="lax")
     return resp
@@ -441,6 +446,12 @@ def audit_page(request: Request):
     return render(request, "pruefung.html", items=aerzte.audit(), msg=db.get_setting("scan_msg", ""))
 
 
+def _entity(ent: str):
+    if ent not in ENTITIES:
+        raise HTTPException(404, "Unbekannter Bereich.")
+    return ENTITIES[ent]
+
+
 @app.get("/akte", response_class=HTMLResponse)
 def record(request: Request):
     counts = {k: db.one(f"SELECT COUNT(*) n FROM {v[0]}")["n"] for k, v in ENTITIES.items()}
@@ -450,7 +461,7 @@ def record(request: Request):
 
 @app.get("/akte/{ent}", response_class=HTMLResponse)
 def entity_list(request: Request, ent: str):
-    table, title, fields, order = ENTITIES[ent]
+    table, title, fields, order = _entity(ent)
     rows = db.q(f"SELECT * FROM {table} ORDER BY {order}")
     return render(request, "crud_list.html", ent=ent, title=title, fields=fields, rows=rows, nav="akte")
 
@@ -462,7 +473,7 @@ def entity_new(request: Request, ent: str):
 
 @app.get("/akte/{ent}/{rid}", response_class=HTMLResponse)
 def entity_form(request: Request, ent: str, rid: int | None = None):
-    table, title, fields, _ = ENTITIES[ent]
+    table, title, fields, _ = _entity(ent)
     row = db.one(f"SELECT * FROM {table} WHERE id=?", (rid,)) if rid else {"id": None}
     if not rid and ent == "tagebuch":
         row["date"] = date.today().isoformat()
@@ -471,7 +482,7 @@ def entity_form(request: Request, ent: str, rid: int | None = None):
 
 @app.post("/akte/{ent}/speichern")
 async def entity_save(request: Request, ent: str):
-    table, _, fields, _ = ENTITIES[ent]
+    table, _, fields, _ = _entity(ent)
     f = await request.form()
     keys = [k for k, _, _ in fields]
     vals = [(str(f.get(k, "")).strip() or None) for k in keys]
@@ -484,7 +495,7 @@ async def entity_save(request: Request, ent: str):
 
 @app.post("/akte/{ent}/{rid}/loeschen")
 def entity_delete(ent: str, rid: int):
-    db.exe(f"DELETE FROM {ENTITIES[ent][0]} WHERE id=?", (rid,))
+    db.exe(f"DELETE FROM {_entity(ent)[0]} WHERE id=?", (rid,))
     return RedirectResponse(f"/akte/{ent}", 303)
 
 
@@ -492,12 +503,11 @@ def entity_delete(ent: str, rid: int):
 @app.post("/dokumente/hochladen")
 async def doc_upload(file: UploadFile = File(...), title: str = Form(""), appointment_id: str = Form(""),
                      back: str = Form("/akte")):
-    stored = f"{secrets.token_hex(8)}_{Path(file.filename).name}"
-    with open(db.DATA_DIR / "docs" / stored, "wb") as out:
-        while chunk := await file.read(1 << 20):
-            out.write(chunk)
+    fname = file.filename or "dokument"
+    stored = f"{secrets.token_hex(8)}_{Path(fname).name}"
+    await api.save_upload(file, db.DATA_DIR / "docs" / stored, api.MAX_DOC_BYTES)
     db.exe("INSERT INTO documents(date,title,filename,stored_name,appointment_id) VALUES (?,?,?,?,?)",
-           (date.today().isoformat(), title or file.filename, file.filename, stored, appointment_id or None))
+           (date.today().isoformat(), title or fname, fname, stored, appointment_id or None))
     return RedirectResponse(back, 303)
 
 
@@ -668,15 +678,14 @@ def import_page(request: Request):
 async def import_upload(file: UploadFile = File(...)):
     if importers.STATUS["running"]:
         return JSONResponse({"error": "Es läuft schon ein Import."}, 409)
-    dest = db.DATA_DIR / "uploads" / f"{secrets.token_hex(6)}_{Path(file.filename).name}"
-    head = b""
-    with open(dest, "wb") as out:
-        while chunk := await file.read(4 << 20):
-            if not head:
-                head = chunk[:4096]
-            out.write(chunk)
+    fname = file.filename or "import"
+    dest = db.DATA_DIR / "uploads" / f"{secrets.token_hex(6)}_{Path(fname).name}"
     try:
-        kind = importers.detect_kind(file.filename, head)
+        head = await api.save_upload(file, dest, api.MAX_IMPORT_BYTES, 4 << 20)
+    except HTTPException as e:
+        return JSONResponse({"error": e.detail}, e.status_code)
+    try:
+        kind = importers.detect_kind(fname, head)
     except ValueError as e:
         dest.unlink(missing_ok=True)
         return JSONResponse({"error": str(e)}, 400)
