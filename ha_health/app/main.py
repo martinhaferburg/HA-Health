@@ -147,6 +147,7 @@ def _brush_loop():
     time.sleep(120)
     while True:
         try:
+            ha.cleanup_weight()
             ha.archive_brush()
             ha.archive_scale()
         except Exception:  # noqa: BLE001

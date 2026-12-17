@@ -144,9 +144,40 @@ def archive_sensors():
     return n + archive_scale() + archive_brush()
 
 
+def _median_weight():
+    rows = db.q("SELECT value FROM vitals WHERE type=? AND start_utc>=? ORDER BY value",
+                (_Q + "BodyMass", (datetime.now(timezone.utc) - timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+    vals = [r["value"] for r in rows if r["value"]]
+    return vals[len(vals) // 2] if len(vals) >= 5 else None
+
+
+def cleanup_weight():
+    """Fremdmessungen (z. B. Partnerin auf der Waage) entfernen: Gewicht >10 % neben dem Median der letzten 60 Tage."""
+    m = _median_weight()
+    if not m:
+        return 0
+    bad = db.q("SELECT start_utc FROM vitals WHERE type=? AND ABS(value-?)/? > 0.10", (_Q + "BodyMass", m, m))
+    n = 0
+    types = [v[0] for v in SCALE_SENSORS.values()]
+    for r in bad:
+        minute = r["start_utc"][:16]
+        for t in types:
+            n += db.exe_count("DELETE FROM vitals WHERE type=? AND substr(start_utc,1,16)=? AND source=?",
+                              (t, minute, SCALE_SOURCE))
+        n += db.exe_count("DELETE FROM vitals WHERE type=? AND start_utc=?", (_Q + "BodyMass", r["start_utc"]))
+    return n
+
+
 def archive_scale():
     """Waagenwerte aus HA übernehmen (Zeitstempel = letzte Änderung; identische Werte werden ignoriert)."""
     n = 0
+    m = _median_weight()
+    try:
+        w = float(_get(f"/api/states/{SCALE_PREFIX}weight")["state"])
+        if m and abs(w - m) / m > 0.10:
+            return 0  # vermutlich andere Person auf der Waage – ganze Messung verwerfen
+    except Exception:  # noqa: BLE001
+        pass
     for suffix, (typ, label, unit, factor) in SCALE_SENSORS.items():
         try:
             s = _get(f"/api/states/{SCALE_PREFIX}{suffix}")
