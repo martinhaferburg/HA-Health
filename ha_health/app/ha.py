@@ -154,9 +154,13 @@ def _median_weight():
 def cleanup_weight():
     """Fremdmessungen (z. B. Partnerin auf der Waage) entfernen: Gewicht >10 % neben dem Median der letzten 60 Tage."""
     m = _median_weight()
-    if not m:
-        return 0
-    bad = db.q("SELECT start_utc FROM vitals WHERE type=? AND ABS(value-?)/? > 0.10", (_Q + "BodyMass", m, m))
+    try:
+        lo = float(db.get_setting("gewicht_min", "80"))
+    except ValueError:
+        lo = 0
+    bad = db.q("SELECT start_utc FROM vitals WHERE type=? AND value<?", (_Q + "BodyMass", lo))
+    if m:
+        bad += db.q("SELECT start_utc FROM vitals WHERE type=? AND ABS(value-?)/? > 0.10", (_Q + "BodyMass", m, m))
     n = 0
     types = [v[0] for v in SCALE_SENSORS.values()]
     for r in bad:
@@ -174,7 +178,7 @@ def archive_scale():
     m = _median_weight()
     try:
         w = float(_get(f"/api/states/{SCALE_PREFIX}weight")["state"])
-        if m and abs(w - m) / m > 0.10:
+        if w < float(db.get_setting("gewicht_min", "80")) or (m and abs(w - m) / m > 0.10):
             return 0  # vermutlich andere Person auf der Waage – ganze Messung verwerfen
     except Exception:  # noqa: BLE001
         pass
